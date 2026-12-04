@@ -8,6 +8,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Iterable, Any
@@ -68,6 +69,7 @@ class Builder:
         self.build_wrappers = False
         self.pem_key: Path | None = None
         self.run_key: str | None = None
+        self.uuid: str | None = None  # nmrbox_sys_id label
         self.software: list[str] = []
         self.apps = {}  # clients from found YAML
         self.commands = {}  # commands execute in sif
@@ -125,6 +127,12 @@ class Builder:
                 source = primary.parent / source
                 self.files[source.as_posix()] = dest
         self.metadata = aconfig.get('metadata')
+        isolate = aconfig.get('isolate')
+        if isinstance(isolate, str):
+            isolate = [isolate]
+        elif isolate is not None and not isinstance(isolate, list):
+            raise ValueError("isolate must be a file name or list of file names")
+        self.isolate: list[str] | None = isolate
         if self.pem_key is None and (pk := aconfig.get('pemkey')):
             pk_path = Path(pk)
             if not pk_path.is_absolute():
@@ -169,6 +177,18 @@ class Builder:
         if not yamls:
             return
         paths = [Path(y) for y in yamls]
+        if self.isolate:
+            # Only include yamls named in the isolate section (match by file name or path)
+            wanted = [Path(i) for i in self.isolate]
+            keep = [p for p in paths
+                    if any(p.name == w.name and (len(w.parts) == 1 or p.resolve() == w.resolve())
+                           for w in wanted)]
+            missing = [w.as_posix() for w in wanted
+                       if not any(p.name == w.name for p in keep)]
+            if missing:
+                raise ValueError(f"isolate yaml(s) not found: {','.join(missing)}")
+            builder_logger.info(f"isolate: using {len(keep)} of {len(paths)} yaml files")
+            paths = keep
         bad = [m for m in paths if not m.is_file()]
         if bad:
             raise ValueError(f"Missing yaml file {','.join(b.as_posix() for b in bad)}")
@@ -305,6 +325,10 @@ class Builder:
         """Add source labels and info about embedded exes %labels and our metadata file"""
         print('\n%labels', file=f)
         print(f'    org.nmrbox.software {",".join(self.software)}', file=f)
+        if self.uuid is None:
+            self.uuid = str(uuid.uuid4())
+            builder_logger.info(f"generated nmrbox_sys_id {self.uuid}")
+        print(f'    nmrbox_sys_id {self.uuid}', file=f)
         executables = {}
         for cmd, path in self.commands.items():
             executables[cmd] = path
@@ -517,6 +541,8 @@ def main():
                         help="Skip building software explorer drop-ins", copy=True)
     parser.add_argument('--manifest', help="Generate manifest file", copy=True)
     parser.add_argument('--sifname', help="Override output sif filename")
+    parser.add_argument('--uuid', type=lambda v: str(uuid.UUID(v)), copy=True,
+                        help="nmrbox_sys_id label value (default: generate random UUID)")
 
     args = parser.parse_args()
     builder_logger.setLevel(getattr(logging, args.loglevel))
