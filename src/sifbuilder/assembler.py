@@ -58,6 +58,7 @@ _HKEY = 'help'
 _IKEY = 'install'
 _IENVKEY = 'install environment'
 _PREKEY = 'pre install'
+_POSTKEY = 'post install'
 
 actionchoice = argparser_adapter.Choice("action", True, help='Action:')
 
@@ -227,16 +228,21 @@ class Builder:
             # optional hooks, only meaningful together with packages:
             #   install environment: {VAR: value}  exported before the apt-get (e.g. PIP_CONSTRAINT)
             #   pre install: [shell lines]         run before the apt-get
+            #   post install: [shell lines]        run after the apt-get
             install_env = app_cfg.get(_IENVKEY, {})
             pre_install = app_cfg.get(_PREKEY, [])
+            post_install = app_cfg.get(_POSTKEY, [])
             if not isinstance(install_env, dict):
                 raise ValueError(f"{appname}: '{_IENVKEY}' must be a mapping")
             if isinstance(pre_install, str):
                 pre_install = [pre_install]
-            if not isinstance(pre_install, list):
-                raise ValueError(f"{appname}: '{_PREKEY}' must be a list of shell commands")
-            if (install_env or pre_install) and not pkgs:
-                raise ValueError(f"{appname}: '{_IENVKEY}'/'{_PREKEY}' require 'packages'")
+            if isinstance(post_install, str):
+                post_install = [post_install]
+            for key, lines in ((_PREKEY, pre_install), (_POSTKEY, post_install)):
+                if not isinstance(lines, list):
+                    raise ValueError(f"{appname}: '{key}' must be a list of shell commands")
+            if (install_env or pre_install or post_install) and not pkgs:
+                raise ValueError(f"{appname}: '{_IENVKEY}'/'{_PREKEY}'/'{_POSTKEY}' require 'packages'")
             if pkgs:
                 with io.StringIO() as f:
                     for env, value in install_env.items():
@@ -244,6 +250,8 @@ class Builder:
                     for line in pre_install:
                         print(f'    {line}', file=f)
                     print(f"    apt-get -qq install {' '.join(pkgs)}", file=f)
+                    for line in post_install:
+                        print(f'    {line}', file=f)
                     print("    apt-get clean", file=f)
                     app_d[_IKEY] = f.getvalue()
 

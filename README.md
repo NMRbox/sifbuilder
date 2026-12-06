@@ -16,6 +16,7 @@ Per-app yaml files may also use these optional keys (they require `packages`) to
 generated `%appinstall` section:
 - `install environment`: mapping of variables exported before `apt-get install`
 - `pre install`: list of shell lines run before `apt-get install`
+- `post install`: list of shell lines run after `apt-get install`
 
 ```yaml
 packages:
@@ -24,6 +25,8 @@ install environment:
   PIP_CONSTRAINT: /tmp/constraints.txt
 pre install:
   - echo 'JPype1<1.8' > /tmp/constraints.txt
+post install:
+  - rm -f /tmp/constraints.txt
 ```
 
 ## Running
