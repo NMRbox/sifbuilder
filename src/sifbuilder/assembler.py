@@ -56,6 +56,8 @@ _RKEY = 'run'
 _LKEY = 'labels'
 _HKEY = 'help'
 _IKEY = 'install'
+_IENVKEY = 'install environment'
+_PREKEY = 'pre install'
 
 actionchoice = argparser_adapter.Choice("action", True, help='Action:')
 
@@ -222,8 +224,25 @@ class Builder:
             app_d['_origin'] = app_cfg['_origin']
             pkgs = app_cfg.get('packages', None)
             f: io.StringIO
+            # optional hooks, only meaningful together with packages:
+            #   install environment: {VAR: value}  exported before the apt-get (e.g. PIP_CONSTRAINT)
+            #   pre install: [shell lines]         run before the apt-get
+            install_env = app_cfg.get(_IENVKEY, {})
+            pre_install = app_cfg.get(_PREKEY, [])
+            if not isinstance(install_env, dict):
+                raise ValueError(f"{appname}: '{_IENVKEY}' must be a mapping")
+            if isinstance(pre_install, str):
+                pre_install = [pre_install]
+            if not isinstance(pre_install, list):
+                raise ValueError(f"{appname}: '{_PREKEY}' must be a list of shell commands")
+            if (install_env or pre_install) and not pkgs:
+                raise ValueError(f"{appname}: '{_IENVKEY}'/'{_PREKEY}' require 'packages'")
             if pkgs:
                 with io.StringIO() as f:
+                    for env, value in install_env.items():
+                        print(f'    export {env}={shlex.quote(str(value))}', file=f)
+                    for line in pre_install:
+                        print(f'    {line}', file=f)
                     print(f"    apt-get -qq install {' '.join(pkgs)}", file=f)
                     print("    apt-get clean", file=f)
                     app_d[_IKEY] = f.getvalue()

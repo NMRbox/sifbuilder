@@ -12,6 +12,20 @@ e.g. `python3 -m venv venv`
 ## Configuration
 See the *example.yaml*.
 
+Per-app yaml files may also use these optional keys (they require `packages`) to customize the
+generated `%appinstall` section:
+- `install environment`: mapping of variables exported before `apt-get install`
+- `pre install`: list of shell lines run before `apt-get install`
+
+```yaml
+packages:
+  - nmrbox-modeling-osprey
+install environment:
+  PIP_CONSTRAINT: /tmp/constraints.txt
+pre install:
+  - echo 'JPype1<1.8' > /tmp/constraints.txt
+```
+
 ## Running
 
 **sifbuilder -h** lists runtime options. The basic syntax pattern is:
