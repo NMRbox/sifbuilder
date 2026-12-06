@@ -239,8 +239,9 @@ class Builder:
             if isinstance(post_install, str):
                 post_install = [post_install]
             for key, lines in ((_PREKEY, pre_install), (_POSTKEY, post_install)):
-                if not isinstance(lines, list):
-                    raise ValueError(f"{appname}: '{key}' must be a list of shell commands")
+                if not isinstance(lines, list) or not all(isinstance(x, str) for x in lines):
+                    raise ValueError(f"{appname}: '{key}' must be a list of shell command strings "
+                                     f"(quote items containing ': ')")
             if (install_env or pre_install or post_install) and not pkgs:
                 raise ValueError(f"{appname}: '{_IENVKEY}'/'{_PREKEY}'/'{_POSTKEY}' require 'packages'")
             if pkgs:
